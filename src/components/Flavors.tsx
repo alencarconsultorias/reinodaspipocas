@@ -3,7 +3,7 @@ const flavors = [
     emoji: "🍿",
     name: "Pipoca Simples",
     description: "A clássica pipoca salgada, feita na hora com o tempero certo para agradar a todos.",
-    sizes: "Mini · P · M · G · GG",
+    sizes: "P · M · G · GG",
     badge: null,
     badgeColor: "",
     bg: "bg-amber-50",
@@ -23,17 +23,27 @@ const flavors = [
     emoji: "🥔",
     name: "Batata",
     description: "Batata crocante e sequinha, temperada com o toque especial da casa.",
-    sizes: "Mini · P · M · G · GG",
+    sizes: "P · M · G · GG",
     badge: null,
     badgeColor: "",
     bg: "bg-orange-50",
     border: "border-orange-200",
   },
   {
+    emoji: "❤️",
+    name: "Pipoca Doce Vermelha",
+    description: "A tradicional pipoca doce caramelizada, crocante e docinha como nas festas.",
+    sizes: "P · M · G · GG",
+    badge: "Tradicional",
+    badgeColor: "bg-red-600",
+    bg: "bg-red-50",
+    border: "border-red-200",
+  },
+  {
     emoji: "🍫",
-    name: "Pipoca Doce",
-    description: "Pipoca coberta com chocolate — escolha entre chocolate branco e/ou chocolate ao leite.",
-    sizes: "Mini · P · M · G · GG",
+    name: "Pipoca de Chocolate",
+    description: "Coberta com chocolate — escolha entre ao leite, branco ou mista.",
+    sizes: "P · M · G · GG",
     badge: "Premium",
     badgeColor: "bg-amber-800",
     bg: "bg-amber-50",
@@ -58,7 +68,7 @@ export default function Flavors() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
           {flavors.map((flavor) => (
             <div
               key={flavor.name}

@@ -24,17 +24,17 @@ This is a **Next.js 16 site** for "Reino das Pipocas" (a popcorn brand), using t
 
 ### Products & pricing (defined in `/cardapio/page.tsx`)
 
-Most products use **size-based pricing** defined as named constant arrays. Only Pipoca Simples has a single fixed price.
+The order flow is **size first, then flavors**. A single `SIZES` array sets the price for every flavor:
 
-| Product | Pricing model | Sizes / Price |
-|---|---|---|
-| Pipoca com Queijo | Sizes | P R$6 · M R$8 · G R$10 · GG R$15 · Família R$18 |
-| Queijo Puro | Sizes | P R$5 · M R$6 · G R$12 |
-| Pipoca Simples | Fixed | R$10 |
-| Batata | Sizes | Mini R$8 · P R$10 · M R$15 · G R$18 · GG R$20 · Família R$25 |
-| Pipoca Doce | Sizes + flavor | Same sizes as Batata — flavor must be chosen first (Chocolate Branco / Ao Leite / Mista) |
+| Size | P | M | G | GG |
+|---|---|---|---|---|
+| Price | R$10 | R$15 | R$20 | R$25 |
 
-Cart keys are namespaced: `productId|sizeLabel` for sized products, `productId|sizeLabel|flavor` for flavored products, bare `productId` for fixed-price products.
+After choosing a size, the customer adds any mix of flavors from `FLAVOR_GROUPS`:
+- **Salgados:** Pipoca Simples, Pipoca com Queijo, Batata
+- **Doces:** Pipoca Doce Vermelha, Chocolate ao Leite, Chocolate Branco, Chocolate Misto
+
+Cart keys are `sizeLabel|flavorId`. Switching sizes keeps items already added in other sizes; the size buttons show a badge with the count for each size.
 
 ### Styling
 

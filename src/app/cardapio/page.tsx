@@ -7,99 +7,50 @@ const WHATSAPP_NUMBER = "5512988958766";
 
 type Size = { label: string; price: number };
 
-type Product = {
+type Flavor = {
   id: string;
   emoji: string;
   name: string;
   description: string;
-  price?: number;
-  sizes?: Size[];
-  flavors?: string[];
-  badge?: string | null;
-  badgeColor?: string;
 };
 
+type FlavorGroup = { title: string; flavors: Flavor[] };
+
 type CartItem = {
-  product: Product;
-  size?: Size;
-  flavor?: string;
+  size: Size;
+  flavor: Flavor;
   key: string;
   qty: number;
 };
 
-const SIZES_PIPOCA_QUEIJO: Size[] = [
-  { label: "P", price: 6 },
-  { label: "M", price: 8 },
-  { label: "G", price: 10 },
-  { label: "GG", price: 15 },
-  { label: "Família", price: 18 },
-];
-
-const SIZES_QUEIJO_PURO: Size[] = [
-  { label: "P", price: 5 },
-  { label: "M", price: 6 },
-  { label: "G", price: 12 },
-];
-
-const SIZES_BATATA_CHOCOLATE: Size[] = [
-  { label: "Mini", price: 8 },
+const SIZES: Size[] = [
   { label: "P", price: 10 },
   { label: "M", price: 15 },
-  { label: "G", price: 18 },
-  { label: "GG", price: 20 },
-  { label: "Família", price: 25 },
+  { label: "G", price: 20 },
+  { label: "GG", price: 25 },
 ];
 
-const CHOCOLATE_FLAVORS = ["Chocolate Branco", "Chocolate ao Leite", "Mista"];
-
-const products: Product[] = [
+const FLAVOR_GROUPS: FlavorGroup[] = [
   {
-    id: "pipoca-queijo",
-    emoji: "🧀",
-    name: "Pipoca com Queijo",
-    description: "Crocante, coberta com queijo saboroso, irresistível a cada mordida.",
-    sizes: SIZES_PIPOCA_QUEIJO,
-    badge: "Favorita",
-    badgeColor: "bg-orange-500",
+    title: "Salgados",
+    flavors: [
+      { id: "pipoca-simples", emoji: "🍿", name: "Pipoca Simples", description: "A clássica salgada, feita na hora." },
+      { id: "pipoca-queijo", emoji: "🧀", name: "Pipoca com Queijo", description: "Crocante e coberta com queijo." },
+      { id: "batata", emoji: "🥔", name: "Batata", description: "Sequinha, com o tempero da casa." },
+    ],
   },
   {
-    id: "queijo-puro",
-    emoji: "🧀",
-    name: "Queijo Puro",
-    description: "Só queijo, sem pipoca — puro sabor derretido na medida certa.",
-    sizes: SIZES_QUEIJO_PURO,
-    badge: null,
-    badgeColor: "",
-  },
-  {
-    id: "pipoca-simples",
-    emoji: "🍿",
-    name: "Pipoca Simples",
-    description: "A clássica pipoca salgada, feita na hora com o tempero certo.",
-    price: 10.0,
-    badge: null,
-    badgeColor: "",
-  },
-  {
-    id: "batata",
-    emoji: "🥔",
-    name: "Batata",
-    description: "Crocante e sequinha, temperada com o toque especial da casa.",
-    sizes: SIZES_BATATA_CHOCOLATE,
-    badge: null,
-    badgeColor: "",
-  },
-  {
-    id: "pipoca-doce",
-    emoji: "🍫",
-    name: "Pipoca Doce",
-    description: "Coberta com chocolate — escolha entre Branco, Ao Leite ou Mista.",
-    sizes: SIZES_BATATA_CHOCOLATE,
-    flavors: CHOCOLATE_FLAVORS,
-    badge: "Premium",
-    badgeColor: "bg-amber-800",
+    title: "Doces",
+    flavors: [
+      { id: "doce-vermelha", emoji: "❤️", name: "Pipoca Doce Vermelha", description: "A tradicional pipoca doce caramelizada." },
+      { id: "chocolate-ao-leite", emoji: "🍫", name: "Chocolate ao Leite", description: "Coberta com chocolate ao leite." },
+      { id: "chocolate-branco", emoji: "🤍", name: "Chocolate Branco", description: "Coberta com chocolate branco." },
+      { id: "chocolate-mista", emoji: "🍫", name: "Chocolate Misto", description: "Ao leite + branco na mesma embalagem." },
+    ],
   },
 ];
+
+const ALL_FLAVORS = FLAVOR_GROUPS.flatMap((g) => g.flavors);
 
 const paymentMethods = [
   { id: "pix", label: "PIX", icon: "💠" },
@@ -112,12 +63,8 @@ function fmt(value: number) {
   return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-function sizedKey(productId: string, sizeLabel: string) {
-  return `${productId}|${sizeLabel}`;
-}
-
-function flavoredKey(productId: string, sizeLabel: string, flavor: string) {
-  return `${productId}|${sizeLabel}|${flavor}`;
+function itemKey(sizeLabel: string, flavorId: string) {
+  return `${sizeLabel}|${flavorId}`;
 }
 
 const WhatsAppSVG = ({ className }: { className?: string }) => (
@@ -128,7 +75,7 @@ const WhatsAppSVG = ({ className }: { className?: string }) => (
 
 export default function CardapioPage() {
   const [quantities, setQuantities] = useState<Record<string, number>>({});
-  const [selectedFlavors, setSelectedFlavors] = useState<Record<string, string>>({});
+  const [selectedSize, setSelectedSize] = useState<Size | null>(null);
   const [payment, setPayment] = useState("");
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
@@ -137,32 +84,20 @@ export default function CardapioPage() {
   const drawerRef = useRef<HTMLDivElement>(null);
 
   const cartItems: CartItem[] = [];
-  for (const product of products) {
-    if (product.sizes && product.flavors) {
-      for (const flavor of product.flavors) {
-        for (const size of product.sizes) {
-          const key = flavoredKey(product.id, size.label, flavor);
-          const qty = quantities[key] ?? 0;
-          if (qty > 0) cartItems.push({ product, size, flavor, key, qty });
-        }
-      }
-    } else if (product.sizes) {
-      for (const size of product.sizes) {
-        const key = sizedKey(product.id, size.label);
-        const qty = quantities[key] ?? 0;
-        if (qty > 0) cartItems.push({ product, size, key, qty });
-      }
-    } else {
-      const qty = quantities[product.id] ?? 0;
-      if (qty > 0) cartItems.push({ product, key: product.id, qty });
+  for (const size of SIZES) {
+    for (const flavor of ALL_FLAVORS) {
+      const key = itemKey(size.label, flavor.id);
+      const qty = quantities[key] ?? 0;
+      if (qty > 0) cartItems.push({ size, flavor, key, qty });
     }
   }
 
   const totalItems = cartItems.reduce((sum, item) => sum + item.qty, 0);
-  const total = cartItems.reduce((sum, item) => {
-    const price = item.size ? item.size.price : (item.product.price ?? 0);
-    return sum + price * item.qty;
-  }, 0);
+  const total = cartItems.reduce((sum, item) => sum + item.size.price * item.qty, 0);
+
+  function countForSize(sizeLabel: string) {
+    return cartItems.filter((i) => i.size.label === sizeLabel).reduce((sum, i) => sum + i.qty, 0);
+  }
 
   useEffect(() => {
     document.body.style.overflow = drawerOpen ? "hidden" : "";
@@ -181,12 +116,9 @@ export default function CardapioPage() {
       "🍿 *Novo Pedido — Reino das Pipocas*",
       "",
       "*Itens:*",
-      ...cartItems.map((item) => {
-        const price = item.size ? item.size.price : (item.product.price ?? 0);
-        const sizeStr = item.size ? ` (${item.size.label})` : "";
-        const flavorStr = item.flavor ? ` · ${item.flavor}` : "";
-        return `• ${item.qty}x ${item.product.name}${sizeStr}${flavorStr} — ${fmt(price * item.qty)}`;
-      }),
+      ...cartItems.map(
+        (item) => `• ${item.qty}x ${item.flavor.name} (${item.size.label}) — ${fmt(item.size.price * item.qty)}`
+      ),
       "",
       `*Total: ${fmt(total)}*`,
       `*Pagamento:* ${paymentMethods.find((m) => m.id === payment)?.label ?? payment}`,
@@ -242,233 +174,111 @@ export default function CardapioPage() {
       <div className="mt-14 bg-amber-900 px-4 pt-5 pb-6 text-center">
         <h1 className="text-2xl font-black text-white mb-1">Cardápio</h1>
         <p className="text-amber-200/70 text-sm">
-          Escolha o tamanho e toque em <span className="font-bold text-amber-300">+</span> para adicionar
+          1. Escolha o tamanho · 2. Escolha os sabores
         </p>
       </div>
 
-      {/* ── Product list ── */}
-      <main className="flex-1 max-w-2xl w-full mx-auto px-3 py-4 pb-36 space-y-3">
-        {products.map((product) => {
-          const isActive = product.sizes
-            ? product.sizes.some((s) => {
-                if (product.flavors) {
-                  return product.flavors.some((fl) => (quantities[flavoredKey(product.id, s.label, fl)] ?? 0) > 0);
-                }
-                return (quantities[sizedKey(product.id, s.label)] ?? 0) > 0;
-              })
-            : (quantities[product.id] ?? 0) > 0;
+      {/* ── Order builder ── */}
+      <main className="flex-1 max-w-2xl w-full mx-auto px-3 py-4 pb-36 space-y-4">
+        {/* Step 1: size */}
+        <section className="bg-white rounded-2xl shadow-sm p-4">
+          <h2 className="text-sm font-black text-stone-800 mb-3">
+            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-amber-500 text-white text-xs mr-2">1</span>
+            Escolha o tamanho
+          </h2>
+          <div className="grid grid-cols-4 gap-2">
+            {SIZES.map((size) => {
+              const selected = selectedSize?.label === size.label;
+              const count = countForSize(size.label);
+              return (
+                <button
+                  key={size.label}
+                  onClick={() => setSelectedSize(size)}
+                  className={`relative flex flex-col items-center justify-center py-3 rounded-xl border-2 transition-all touch-manipulation ${
+                    selected
+                      ? "border-amber-500 bg-amber-500 text-white shadow-md shadow-amber-200"
+                      : "border-stone-200 bg-white text-stone-700 active:border-amber-300"
+                  }`}
+                  aria-pressed={selected}
+                >
+                  <span className="text-xl font-black leading-none">{size.label}</span>
+                  <span className={`text-xs font-bold mt-1 ${selected ? "text-white/90" : "text-amber-700"}`}>
+                    {fmt(size.price)}
+                  </span>
+                  {count > 0 && (
+                    <span className="absolute -top-2 -right-2 bg-green-500 text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center">
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
-          const activeSubtotal = product.sizes
-            ? product.sizes.reduce((sum, s) => {
-                if (product.flavors) {
-                  return sum + product.flavors.reduce((fsum, fl) => {
-                    const qty = quantities[flavoredKey(product.id, s.label, fl)] ?? 0;
-                    return fsum + qty * s.price;
-                  }, 0);
-                }
-                const qty = quantities[sizedKey(product.id, s.label)] ?? 0;
-                return sum + qty * s.price;
-              }, 0)
-            : (quantities[product.id] ?? 0) * (product.price ?? 0);
+        {/* Step 2: flavors */}
+        <section className={`bg-white rounded-2xl shadow-sm p-4 transition-opacity ${selectedSize ? "" : "opacity-50"}`}>
+          <h2 className="text-sm font-black text-stone-800 mb-1">
+            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-amber-500 text-white text-xs mr-2">2</span>
+            Escolha os sabores
+          </h2>
+          <p className="text-xs text-stone-400 mb-3 ml-8">
+            {selectedSize
+              ? <>Tamanho <span className="font-bold text-amber-700">{selectedSize.label}</span> · {fmt(selectedSize.price)} cada</>
+              : "Selecione um tamanho acima para adicionar sabores"}
+          </p>
 
-          const activeCount = product.sizes
-            ? product.sizes.reduce((sum, s) => {
-                if (product.flavors) {
-                  return sum + product.flavors.reduce((fsum, fl) => fsum + (quantities[flavoredKey(product.id, s.label, fl)] ?? 0), 0);
-                }
-                return sum + (quantities[sizedKey(product.id, s.label)] ?? 0);
-              }, 0)
-            : (quantities[product.id] ?? 0);
-
-          return (
-            <div
-              key={product.id}
-              className={`relative bg-white rounded-2xl overflow-hidden shadow-sm transition-all duration-200 ${isActive ? "ring-2 ring-amber-400 shadow-amber-100 shadow-md" : ""}`}
-            >
-              {isActive && (
-                <div className="absolute left-0 top-0 bottom-0 w-1 bg-amber-400 rounded-l-2xl" />
-              )}
-
-              <div className={`px-4 py-4 ${product.sizes ? "pl-5" : "pl-5"}`}>
-                {/* Top row: emoji + name/description */}
-                <div className="flex items-start gap-4">
-                  <div className="text-4xl w-12 text-center shrink-0 select-none pt-0.5">
-                    {product.emoji}
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-bold text-stone-800 text-base leading-tight">
-                        {product.name}
-                      </h3>
-                      {product.badge && (
-                        <span className={`${product.badgeColor} text-white text-[10px] font-bold px-2 py-0.5 rounded-full`}>
-                          {product.badge}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-stone-400 text-xs mt-0.5 leading-relaxed line-clamp-2">
-                      {product.description}
-                    </p>
-
-                    {/* Single-price product: price + counter inline */}
-                    {!product.sizes && (() => {
-                      const qty = quantities[product.id] ?? 0;
-                      return (
-                        <div className="flex items-center justify-between mt-2">
-                          <span className="text-amber-700 font-black text-lg">
-                            {fmt(product.price ?? 0)}
-                          </span>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {qty > 0 ? (
-                              <>
-                                <button
-                                  onClick={() => change(product.id, -1)}
-                                  className="w-11 h-11 rounded-full bg-amber-100 active:bg-amber-200 text-amber-900 font-black text-xl flex items-center justify-center transition-colors touch-manipulation"
-                                  aria-label="Remover"
-                                >
-                                  −
-                                </button>
-                                <span className="w-7 text-center font-black text-stone-800 text-lg tabular-nums">
-                                  {qty}
-                                </span>
-                                <button
-                                  onClick={() => change(product.id, 1)}
-                                  className="w-11 h-11 rounded-full bg-amber-500 active:bg-amber-600 text-white font-black text-xl flex items-center justify-center transition-colors touch-manipulation"
-                                  aria-label="Adicionar"
-                                >
-                                  +
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                onClick={() => change(product.id, 1)}
-                                className="w-11 h-11 rounded-full bg-amber-500 active:bg-amber-600 text-white font-black text-2xl flex items-center justify-center transition-colors touch-manipulation shadow-sm"
-                                aria-label="Adicionar"
-                              >
-                                +
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                </div>
-
-                {/* Sizes grid for products with sizes */}
-                {product.sizes && (
-                  <div className="mt-3 border-t border-stone-100 pt-3 space-y-2">
-                    {/* Flavor selector for Pipoca Doce */}
-                    {product.flavors && (
-                      <div className="mb-3">
-                        <p className="text-[11px] font-semibold text-stone-400 uppercase tracking-wide mb-2">
-                          Tipo de Chocolate
-                        </p>
-                        <div className="flex gap-2 flex-wrap">
-                          {product.flavors.map((flavor) => (
-                            <button
-                              key={flavor}
-                              onClick={() =>
-                                setSelectedFlavors((prev) => ({ ...prev, [product.id]: flavor }))
-                              }
-                              className={`text-xs font-semibold px-3 py-1.5 rounded-full border-2 transition-colors touch-manipulation ${
-                                selectedFlavors[product.id] === flavor
-                                  ? "border-amber-500 bg-amber-500 text-white"
-                                  : "border-stone-200 bg-white text-stone-500 active:border-amber-300"
-                              }`}
-                            >
-                              {flavor}
-                            </button>
-                          ))}
-                        </div>
-                        {!selectedFlavors[product.id] && (
-                          <p className="text-[10px] text-amber-600 font-medium mt-1.5">
-                            Selecione o tipo de chocolate para adicionar
-                          </p>
-                        )}
+          {FLAVOR_GROUPS.map((group) => (
+            <div key={group.title} className="mt-3 first-of-type:mt-0">
+              <p className="text-[11px] font-semibold text-stone-400 uppercase tracking-wide mb-2">
+                {group.title}
+              </p>
+              <div className="divide-y divide-stone-100">
+                {group.flavors.map((flavor) => {
+                  const key = selectedSize ? itemKey(selectedSize.label, flavor.id) : "";
+                  const qty = selectedSize ? (quantities[key] ?? 0) : 0;
+                  return (
+                    <div key={flavor.id} className="flex items-center gap-3 py-2.5">
+                      <span className="text-2xl w-9 text-center shrink-0 select-none">{flavor.emoji}</span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-stone-800 leading-tight">{flavor.name}</p>
+                        <p className="text-xs text-stone-400 leading-snug">{flavor.description}</p>
                       </div>
-                    )}
-
-                    <p className="text-[11px] font-semibold text-stone-400 uppercase tracking-wide mb-1">
-                      Tamanho
-                    </p>
-                    {product.sizes.map((size) => {
-                      const flavor = product.flavors ? selectedFlavors[product.id] : undefined;
-                      const key = flavor
-                        ? flavoredKey(product.id, size.label, flavor)
-                        : sizedKey(product.id, size.label);
-                      const qty = flavor ? (quantities[key] ?? 0) : 0;
-                      const disabled = product.flavors && !flavor;
-                      return (
-                        <div
-                          key={size.label}
-                          className={`flex items-center justify-between transition-opacity ${disabled ? "opacity-40" : ""}`}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {qty > 0 && (
+                          <>
+                            <button
+                              onClick={() => change(key, -1)}
+                              className="w-9 h-9 rounded-full bg-amber-100 active:bg-amber-200 text-amber-900 font-black text-lg flex items-center justify-center transition-colors touch-manipulation"
+                              aria-label={`Remover ${flavor.name}`}
+                            >
+                              −
+                            </button>
+                            <span className="w-6 text-center font-black text-stone-800 text-base tabular-nums">
+                              {qty}
+                            </span>
+                          </>
+                        )}
+                        <button
+                          onClick={() => selectedSize && change(key, 1)}
+                          disabled={!selectedSize}
+                          className="w-9 h-9 rounded-full bg-amber-500 active:bg-amber-600 disabled:bg-stone-300 text-white font-black text-xl flex items-center justify-center transition-colors touch-manipulation shadow-sm"
+                          aria-label={`Adicionar ${flavor.name}`}
                         >
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold bg-amber-100 text-amber-800 px-2.5 py-1 rounded-lg min-w-[3rem] text-center">
-                              {size.label}
-                            </span>
-                            <span className="text-amber-700 font-black text-sm">
-                              {fmt(size.price)}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {qty > 0 ? (
-                              <>
-                                <button
-                                  onClick={() => change(key, -1)}
-                                  className="w-9 h-9 rounded-full bg-amber-100 active:bg-amber-200 text-amber-900 font-black text-lg flex items-center justify-center transition-colors touch-manipulation"
-                                  aria-label="Remover"
-                                >
-                                  −
-                                </button>
-                                <span className="w-6 text-center font-black text-stone-800 text-base tabular-nums">
-                                  {qty}
-                                </span>
-                                <button
-                                  onClick={() => change(key, 1)}
-                                  className="w-9 h-9 rounded-full bg-amber-500 active:bg-amber-600 text-white font-black text-lg flex items-center justify-center transition-colors touch-manipulation"
-                                  aria-label="Adicionar"
-                                >
-                                  +
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                onClick={() => !disabled && change(key, 1)}
-                                className="w-9 h-9 rounded-full bg-amber-500 active:bg-amber-600 text-white font-black text-xl flex items-center justify-center transition-colors touch-manipulation shadow-sm"
-                                aria-label="Adicionar"
-                              >
-                                +
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-
-              {/* Subtotal strip */}
-              {isActive && (
-                <div className="bg-amber-50 px-5 py-2 flex items-center justify-between">
-                  <span className="text-amber-700 text-xs font-medium">
-                    {activeCount} {activeCount === 1 ? "unidade" : "unidades"}
-                  </span>
-                  <span className="text-amber-800 text-sm font-black">
-                    {fmt(activeSubtotal)}
-                  </span>
-                </div>
-              )}
             </div>
-          );
-        })}
+          ))}
+        </section>
 
         {totalItems === 0 && (
-          <p className="text-center text-stone-400 text-sm pt-4">
-            Escolha um tamanho para montar seu pedido 👆
+          <p className="text-center text-stone-400 text-sm pt-2">
+            Escolha um tamanho e depois os sabores para montar seu pedido 👆
           </p>
         )}
       </main>
@@ -527,27 +337,19 @@ export default function CardapioPage() {
         <div className="overflow-y-auto flex-1 px-5 pb-6 space-y-5">
           {/* Items */}
           <div className="bg-stone-50 rounded-2xl p-4 space-y-3">
-            {cartItems.map((item) => {
-              const price = item.size ? item.size.price : (item.product.price ?? 0);
-              return (
-                <div key={item.key} className="flex items-center gap-3">
-                  <span className="text-2xl w-8 text-center">{item.product.emoji}</span>
-                  <div className="flex-1">
-                    <p className="text-sm font-semibold text-stone-700">
-                      {item.product.name}
-                      {item.size && (
-                        <span className="text-stone-400 font-normal ml-1">({item.size.label})</span>
-                      )}
-                      {item.flavor && (
-                        <span className="text-stone-400 font-normal ml-1">· {item.flavor}</span>
-                      )}
-                    </p>
-                    <p className="text-xs text-stone-400">{item.qty}x · {fmt(price)} cada</p>
-                  </div>
-                  <span className="font-black text-stone-800">{fmt(price * item.qty)}</span>
+            {cartItems.map((item) => (
+              <div key={item.key} className="flex items-center gap-3">
+                <span className="text-2xl w-8 text-center">{item.flavor.emoji}</span>
+                <div className="flex-1">
+                  <p className="text-sm font-semibold text-stone-700">
+                    {item.flavor.name}
+                    <span className="text-stone-400 font-normal ml-1">({item.size.label})</span>
+                  </p>
+                  <p className="text-xs text-stone-400">{item.qty}x · {fmt(item.size.price)} cada</p>
                 </div>
-              );
-            })}
+                <span className="font-black text-stone-800">{fmt(item.size.price * item.qty)}</span>
+              </div>
+            ))}
             <div className="border-t border-stone-200 pt-3 flex items-center justify-between">
               <span className="font-bold text-stone-600 text-sm">Total</span>
               <span className="font-black text-amber-700 text-xl">{fmt(total)}</span>
